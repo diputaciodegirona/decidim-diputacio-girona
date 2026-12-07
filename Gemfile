@@ -30,6 +30,7 @@ group :development, :test, :staging do
   gem 'bootsnap'
   gem 'byebug', platform: :mri
   gem 'decidim-dev', DECIDIM_VERSION
+  gem 'brakeman', require: false
 end
 
 group :development, :test do
