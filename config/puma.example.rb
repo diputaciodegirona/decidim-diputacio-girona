@@ -1,16 +1,18 @@
-workers Integer(ENV['WEB_CONCURRENCY'] || 2)
-threads_count = Integer(ENV['MAX_THREADS'] || 5)
+# frozen_string_literal: true
+
+workers Integer(ENV["WEB_CONCURRENCY"] || 2)
+threads_count = Integer(ENV["MAX_THREADS"] || 5)
 threads threads_count, threads_count
-stdout_redirect 'log/puma.log', 'log/puma_error.log', true
-pidfile 'tmp/pids/puma.pid'
-state_path 'tmp/pids/puma.state'
+stdout_redirect "log/puma.log", "log/puma_error.log", true
+pidfile "tmp/pids/puma.pid"
+state_path "tmp/pids/puma.state"
 
 preload_app!
 
 activate_control_app
 
-port        ENV['PORT']     || 3000
-env= ENV['RACK_ENV'] || ENV['RAILS_ENV'] || :staging || :production
+port ENV["PORT"] || 3000
+env = ENV["RACK_ENV"] || ENV["RAILS_ENV"] || :staging || :production
 environment env
 
 on_worker_boot do
