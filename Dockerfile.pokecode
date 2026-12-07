@@ -1,0 +1,138 @@
+FROM ruby:3.3.14 AS builder
+
+ENV HOME=/var/www
+ENV APP_HOME=$HOME/decidim-ddgi
+
+
+RUN apt-get update && apt-get upgrade -y && apt-get install -y ca-certificates curl gnupg && \
+    mkdir -p /etc/apt/keyrings && \
+    curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
+    apt-get update && apt-get install -y nodejs \
+    build-essential \
+    postgresql-client \
+    p7zip \
+    libpq-dev && \
+    apt-get clean
+
+# throw errors if Gemfile has been modified since Gemfile.lock
+RUN bundle config --global frozen 1
+
+# Create app dir
+RUN mkdir -p $APP_HOME
+RUN mkdir -p $APP_HOME/tmp
+
+WORKDIR /var/www/decidim-ddgi
+
+# Copy package dependencies files only to ensure maximum cache hit
+COPY ./package-lock.json /var/www/decidim-ddgi/package-lock.json
+COPY ./package.json /var/www/decidim-ddgi/package.json
+COPY ./packages /var/www/decidim-ddgi/packages
+COPY ./Gemfile /var/www/decidim-ddgi/Gemfile
+COPY ./Gemfile.lock /var/www/decidim-ddgi/Gemfile.lock
+
+RUN gem install bundler:$(grep -A 1 'BUNDLED WITH' Gemfile.lock | tail -n 1 | xargs) && \
+    bundle config set --deployment true && \
+    bundle config set --local without 'development test' && \
+    bundle install -j4 --retry 3 && \
+    npm install yarn -g && \
+    # Remove unneeded gems
+    bundle clean --force && \
+    # Remove unneeded files from installed gems (cache, *.o, *.c)
+    rm -rf /usr/local/bundle/cache && \
+    find /usr/local/bundle/ -name "*.c" -delete && \
+    find /usr/local/bundle/ -name "*.o" -delete && \
+    find /usr/local/bundle/ -name ".git" -exec rm -rf {} + && \
+    find /usr/local/bundle/ -name ".github" -exec rm -rf {} + && \
+    # Remove additional unneeded decidim files
+    find /usr/local/bundle/ -name "spec" -exec rm -rf {} + && \
+    find /usr/local/bundle/ -wholename "*/decidim-dev/lib/decidim/dev/assets/*" -exec rm -rf {} +
+
+RUN npm ci
+
+# copy the rest of files
+COPY ./app /var/www/decidim-ddgi/app
+COPY ./bin /var/www/decidim-ddgi/bin
+COPY ./config /var/www/decidim-ddgi/config
+COPY ./db /var/www/decidim-ddgi/db
+COPY ./lib /var/www/decidim-ddgi/lib
+COPY ./public/*.* /var/www/decidim-ddgi/public/
+COPY ./config.ru /var/www/decidim-ddgi/config.ru
+COPY ./Rakefile /var/www/decidim-ddgi/Rakefile
+COPY ./postcss.config.js /var/www/decidim-ddgi/postcss.config.js
+COPY ./docker /var/www/decidim-ddgi/docker
+
+RUN mkdir -p $APP_HOME/tmp
+
+RUN cp config/puma.example.rb config/puma.rb
+
+# Compile assets with Webpacker or Sprockets
+#
+# Notes:
+#   1. Executing "assets:precompile" runs "webpacker:compile", too
+#   2. For an app using encrypted credentials, Rails raises a `MissingKeyError`
+#      if the master key is missing. Because on CI there is no master key,
+#      we hide the credentials while compiling assets (by renaming them before and after)
+#
+RUN mv config/credentials.yml.enc config/credentials.yml.enc.bak 2>/dev/null || true
+RUN mv config/credentials config/credentials.bak 2>/dev/null || true
+
+RUN RAILS_ENV=production \
+    SECRET_KEY_BASE=WHATEVER \
+    DOCKER=1 \
+    bundle exec rake shakapacker:clobber shakapacker:compile
+
+
+RUN SECRET_KEY_BASE=dummy \
+    DB_ADAPTER=nulldb \
+    RAILS_ENV=production \
+    bin/rails decidim_api:generate_docs
+
+RUN mv config/credentials.yml.enc.bak config/credentials.yml.enc 2>/dev/null || true
+RUN mv config/credentials.bak config/credentials 2>/dev/null || true
+
+RUN rm -rf node_modules packages/*/node_modules tmp/* vendor/bundle test spec app/packs .git
+
+# This image is for production env only
+FROM ruby:3.3.14-slim AS final
+
+ENV TZ=Europe/Madrid
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
+ENV RAILS_SERVE_STATIC_FILES=true
+ENV RAILS_ENV=production
+
+# Define volumes
+VOLUME $APP_HOME/storage
+VOLUME $APP_HOME/log
+
+# Configure init scripts
+RUN mkdir -p /etc/my_init.d
+ADD docker/init.d/fix_permissions.sh /etc/my_init.d/fix_permissions.sh
+##########ADD docker/init.d/delayed_job.sh /etc/my_init.d/delayed_job.sh
+RUN chmod +x /etc/my_init.d/*.sh
+
+RUN apt-get update && \
+    apt-get install -y postgresql-client \
+    imagemagick \
+    curl \
+    p7zip \
+    cron \
+    libjemalloc2 && \
+    apt-get clean
+
+ENV LD_PRELOAD=/usr/lib/x86_64-linux-gnu/libjemalloc.so.2
+ENV MALLOC_CONF='dirty_decay_ms:1000,narenas:2,background_thread:true'
+
+EXPOSE 3000
+
+WORKDIR $APP_HOME
+RUN chown -R www-data:www-data $HOME
+RUN chown -R www-data:www-data $APP_HOME
+RUN chown -R www-data:www-data $HOME/.npm
+
+COPY --from=builder --chown=www-data:www-data /usr/local/bundle/ /usr/local/bundle/
+COPY --from=builder --chown=www-data:www-data $APP_HOME $APP_HOME
+RUN mkdir -p storage log tmp/pids tmp/public && chown -R www-data:www-data storage log tmp
+
+USER www-data
+
+CMD ["sh", "-c", "echo 'Inside Container:' && echo 'User: `$(whoami)` UID: `$(id -u)` GID: `$(id -g)`'"]
