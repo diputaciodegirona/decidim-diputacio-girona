@@ -2,10 +2,10 @@
 
 Decidim.configure do |config|
   # The name of the application
-  config.application_name = ENV["DECIDIM_APPLICATION_NAME"]
+  config.application_name = ENV.fetch("DECIDIM_APPLICATION_NAME", nil)
 
   # The email that will be used as sender in all emails from Decidim
-  config.mailer_sender = ENV["DECIDIM_MAILER_SENDER"]
+  config.mailer_sender = ENV.fetch("DECIDIM_MAILER_SENDER", nil)
 
   # Sets the list of available locales for the whole application.
   #
@@ -14,7 +14,7 @@ Decidim.configure do |config|
   # of languages will be equal or a subset of the list in this file.
   # config.available_locales = ENV["DECIDIM_AVAILABLE_LOCALES", [:en]]
   # Or block set it up manually and prevent ENV manipulation:
-  config.available_locales = %w[ca en es]
+  config.available_locales = %w(ca en es)
 
   # Sets the default locale for new organizations. When creating a new
   # organization from the System area, system admins will be able to overwrite
@@ -36,7 +36,7 @@ Decidim.configure do |config|
   #
   config.enable_html_header_snippets = ENV["DECIDIM_ENABLE_HTML_HEADER_SNIPPETS"].present?
 
-  #config.force_ssl = Decidim::Env.new("DECIDIM_FORCE_SSL", "auto").default_or_present_if_exists.to_s
+  # config.force_ssl = Decidim::Env.new("DECIDIM_FORCE_SSL", "auto").default_or_present_if_exists.to_s
   config.force_ssl =
     if Rails.env.test?
       false
@@ -48,14 +48,14 @@ Decidim.configure do |config|
   config.track_newsletter_links = ENV["DECIDIM_TRACK_NEWSLETTER_LINKS"].present? unless ENV["DECIDIM_TRACK_NEWSLETTER_LINKS"] == "auto"
 
   # Map and Geocoder configuration
-  #config.maps = {
+  # config.maps = {
   #  provider: :here,
   #  api_key: ENV["HERE_API_KEY"],
   #  static: { url: 'https://image.maps.hereapi.com/mia/v3/base/mc/overlay' }
-  #}
+  # }
   config.maps = {
     provider: :here,
-    api_key: ENV["HERE_API_KEY"],
+    api_key: ENV.fetch("HERE_API_KEY", nil),
     static: false,
     dynamic: false,
     autocomplete: false,
@@ -74,15 +74,15 @@ Decidim.configure do |config|
   config.follow_http_x_forwarded_host = ENV["DECIDIM_FOLLOW_HTTP_X_FORWARDED_HOST"].present?
 
   config.content_security_policies_extra = {
-    'img-src' => %w[https://*.hereapi.com]
+    "img-src" => %w(https://*.hereapi.com)
   }
 
   if Decidim.module_installed? :verifications
     Decidim::Verifications.configure do |config|
       config.document_types = if ENV["VERIFICATIONS_DOCUMENT_TYPES"].present?
-                              ENV["VERIFICATIONS_DOCUMENT_TYPES"].split(",").map(&:strip)
-                            else
-                              %w(identification_number passport)
+                                ENV["VERIFICATIONS_DOCUMENT_TYPES"].split(",").map(&:strip)
+                              else
+                                %w(identification_number passport)
                             end
     end
   end
@@ -92,4 +92,4 @@ Rails.application.config.i18n.available_locales = Decidim.available_locales
 Rails.application.config.i18n.default_locale = Decidim.default_locale
 
 # Inform Decidim about the assets folder
-Decidim.register_assets_path File.expand_path('app/packs', Rails.application.root)
+Decidim.register_assets_path File.expand_path("app/packs", Rails.application.root)

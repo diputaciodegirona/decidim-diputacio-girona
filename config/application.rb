@@ -1,6 +1,8 @@
-require_relative 'boot'
+# frozen_string_literal: true
 
-require 'decidim/rails'
+require_relative "boot"
+
+require "decidim/rails"
 
 # Require the gems listed in Gemfile, including any gems
 # you've limited to :test, :development, or :production.
@@ -15,7 +17,7 @@ module DiputacioGironaApp
 
     # Cannot force time_zone as all timestamps in DB are in UTC
     # and ought to be updated if this config was applied.
-    config.time_zone = 'Madrid'
+    config.time_zone = "Madrid"
     config.active_record.default_timezone = :local
     config.active_record.time_zone_aware_attributes = false
 

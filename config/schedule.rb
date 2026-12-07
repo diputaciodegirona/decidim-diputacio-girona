@@ -1,4 +1,6 @@
-env :PATH, ENV['PATH']
+# frozen_string_literal: true
+
+env :PATH, ENV.fetch("PATH", nil)
 
 every 1.day, at: "3:00 am" do
   rake "decidim_meetings:clean_registration_forms"
